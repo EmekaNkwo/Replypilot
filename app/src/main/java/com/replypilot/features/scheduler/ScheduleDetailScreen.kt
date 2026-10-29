@@ -50,6 +50,7 @@ import com.replypilot.core.design.SimulatedPill
 import com.replypilot.core.design.Spacing
 import com.replypilot.domain.model.ScheduleState
 import com.replypilot.domain.model.ScheduledMessage
+import com.replypilot.domain.scheduling.ScheduleMaterializer
 import com.replypilot.navigation.AppNavigator
 import com.replypilot.navigation.Routes
 
@@ -96,7 +97,7 @@ fun ScheduleDetailScreen(nav: AppNavigator, id: String) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            item { Summary(schedule, state.description) }
+            item { Summary(schedule, state.description, state.stateLabel) }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     when (schedule.state) {
@@ -152,14 +153,14 @@ fun ScheduleDetailScreen(nav: AppNavigator, id: String) {
 }
 
 @Composable
-private fun Summary(schedule: ScheduledMessage, description: String) {
+private fun Summary(schedule: ScheduledMessage, description: String, stateLabel: String) {
     ListCard(onClick = null) {
         Row(verticalAlignment = Alignment.Top) {
             ChannelAvatar(schedule.channel)
             Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(description, style = MaterialTheme.typography.titleSmall)
-                Text("${schedule.channel.displayName} · ${schedule.state.label}", style = MaterialTheme.typography.bodySmall)
+                Text("${schedule.channel.displayName} · $stateLabel", style = MaterialTheme.typography.bodySmall)
                 if (schedule.attachments.isNotEmpty()) {
                     Text(
                         "Files: ${schedule.attachments.joinToString { it.fileName }}",
@@ -168,7 +169,7 @@ private fun Summary(schedule: ScheduledMessage, description: String) {
                 }
                 Text("Time zone: ${schedule.spec.timeZone} (${schedule.spec.zoneMode.label.lowercase()})", style = MaterialTheme.typography.bodySmall)
                 Text(
-                    "Quiet hours: ${schedule.policy.quietHours.label.lowercase()} · Expires after ${schedule.policy.expireAfterMinutes} min · Up to ${schedule.policy.maxRetries} retries",
+                    "Quiet hours: ${schedule.policy.quietHours.label.lowercase()} · Expires after ${ScheduleMaterializer.expiryMinutes(schedule)} min · Up to ${schedule.policy.maxRetries} retries",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (schedule.isDemo) SimulatedPill(text = "Demo schedule")

@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class Frequency(val label: String) {
     ONCE("Once"),
+    HOURLY("Hourly"),
     DAILY("Daily"),
     WEEKLY("Weekly"),
     MONTHLY("Monthly"),

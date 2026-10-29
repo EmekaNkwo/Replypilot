@@ -8,6 +8,7 @@ import com.replypilot.domain.model.ChannelId
 import com.replypilot.domain.model.ExecutionItem
 import com.replypilot.domain.model.ExecutionSource
 import com.replypilot.domain.model.FailureCode
+import com.replypilot.domain.model.Frequency
 import com.replypilot.domain.model.MessageStatus
 import com.replypilot.domain.model.ScheduleState
 import com.replypilot.domain.model.ScheduledMessage
@@ -43,6 +44,7 @@ class ScheduleMaterializer(
 
         val occurrences = RecurrenceCalculator.occurrencesBetween(schedule.spec, zone, schedule.materializedUntil, until)
         val currentSettings = settings.current()
+        val expiryMs = expiryMinutes(schedule) * MINUTE_MS
         val items = occurrences.flatMap { occurrence ->
             schedule.recipients.map { recipient ->
                 val contact = recipient.contactId?.let { contacts.get(it) }
@@ -63,7 +65,7 @@ class ScheduleMaterializer(
                     body = rendered.text,
                     attachments = schedule.attachments,
                     plannedAt = occurrence.at,
-                    expiresAt = occurrence.at + schedule.policy.expireAfterMinutes * MINUTE_MS,
+                    expiresAt = occurrence.at + expiryMs,
                     status = if (rendered.isComplete) MessageStatus.SCHEDULED else MessageStatus.NEEDS_ATTENTION,
                     failureCode = if (rendered.isComplete) null else FailureCode.UNRESOLVED_VARIABLES,
                     statusReason = if (rendered.isComplete) null else "No value for ${rendered.unresolved.joinToString { "{{$it}}" }}",
@@ -95,5 +97,14 @@ class ScheduleMaterializer(
     companion object {
         const val DEFAULT_HORIZON_MS: Long = 2 * DAY_MS
         const val MAX_RETRIES = 10
+
+        /** An hourly send expires once the next one is due, so a phone that was off doesn't fire a backlog of stale sends. */
+        fun expiryMinutes(schedule: ScheduledMessage): Int {
+            val policy = schedule.policy.expireAfterMinutes
+            if (schedule.spec.frequency != Frequency.HOURLY) return policy
+            return minOf(policy, schedule.spec.interval.coerceAtLeast(1) * MINUTES_PER_HOUR)
+        }
+
+        private const val MINUTES_PER_HOUR = 60
     }
 }

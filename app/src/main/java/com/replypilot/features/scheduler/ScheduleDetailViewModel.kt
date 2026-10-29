@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.replypilot.core.handoff.ManualSend
 import com.replypilot.domain.common.Clock
 import com.replypilot.domain.model.ExecutionItem
+import com.replypilot.domain.model.MessageStatus
 import com.replypilot.domain.model.ScheduleState
 import com.replypilot.domain.model.ScheduledMessage
 import com.replypilot.domain.repository.ExecutionRepository
@@ -32,6 +33,7 @@ data class ScheduleDetailUiState(
     val loading: Boolean = true,
     val schedule: ScheduledMessage? = null,
     val description: String = "",
+    val stateLabel: String = "",
     val upcoming: List<RecurrenceCalculator.Occurrence> = emptyList(),
     val upcomingZone: ZoneId = ZoneId.systemDefault(),
     val executions: List<ExecutionItem> = emptyList(),
@@ -68,7 +70,9 @@ class ScheduleDetailViewModel @Inject constructor(
             loading = false,
             schedule = schedule,
             description = schedule?.let { RecurrenceCalculator.describe(it.spec) }.orEmpty(),
-            upcoming = schedule?.takeIf { it.state == ScheduleState.ACTIVE }
+            stateLabel = schedule?.let { s -> scheduleStateLabel(s.state, rows.count { it.status in MessageStatus.PENDING }) }.orEmpty(),
+            // A completed schedule can still have queued occurrences ahead of now.
+            upcoming = schedule?.takeIf { it.state == ScheduleState.ACTIVE || it.state == ScheduleState.COMPLETED }
                 ?.let { RecurrenceCalculator.upcoming(it.spec, zone, now, 5) }.orEmpty(),
             upcomingZone = schedule?.let { RecurrenceCalculator.zoneFor(it.spec, zone) } ?: zone,
             executions = rows.sortedByDescending { it.plannedAt },

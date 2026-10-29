@@ -89,11 +89,8 @@ fun ScheduledTab(state: MessagesUiState, onOpen: (String) -> Unit, onCreate: () 
                             ScheduleState.PAUSED, ScheduleState.CANCELLED, ScheduleState.DRAFT -> colors.paused
                             ScheduleState.COMPLETED -> colors.success
                         }
-                        if (s.state == ScheduleState.COMPLETED && row.pending > 0) {
-                            Pill("Last send queued", colors.scheduled)
-                        } else {
-                            Pill(s.state.label, stateColor)
-                        }
+                        val lastSendQueued = s.state == ScheduleState.COMPLETED && row.pending > 0
+                        Pill(scheduleStateLabel(s.state, row.pending), if (lastSendQueued) colors.scheduled else stateColor)
                         if (row.needsAttention > 0) Pill("${row.needsAttention} need you", colors.review)
                         if (s.isDemo) SimulatedPill(text = "Demo")
                     }

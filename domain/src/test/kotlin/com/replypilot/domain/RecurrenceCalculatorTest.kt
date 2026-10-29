@@ -27,6 +27,42 @@ class RecurrenceCalculatorTest {
     }
 
     @Test
+    fun `hourly schedule repeats every interval hours across midnight`() {
+        val spec = ScheduleSpec("2026-01-01", "21:00", "UTC", frequency = Frequency.HOURLY, interval = 2)
+        val times = RecurrenceCalculator.occurrences(spec, utc).take(3).map { Instant.ofEpochMilli(it.at).toString() }.toList()
+        assertEquals(listOf("2026-01-01T21:00:00Z", "2026-01-01T23:00:00Z", "2026-01-02T01:00:00Z"), times)
+        assertEquals(listOf("2026-01-01", "2026-01-01", "2026-01-02"), dates(spec, 3))
+    }
+
+    @Test
+    fun `hourly schedule keeps elapsed hours across a daylight-saving change`() {
+        // Clocks jump 02:00 → 03:00 in New York on 2026-03-08; hourly sends stay one real hour apart.
+        val spec = ScheduleSpec("2026-03-08", "00:30", "America/New_York", frequency = Frequency.HOURLY)
+        val at = RecurrenceCalculator.occurrences(spec, utc).take(4).map { it.at }.toList()
+        assertEquals(listOf(3_600_000L, 3_600_000L, 3_600_000L), at.zipWithNext { a, b -> b - a })
+    }
+
+    @Test
+    fun `hourly schedule honours skip dates, end date and limit`() {
+        val spec = ScheduleSpec(
+            "2026-01-01", "22:00", "UTC", frequency = Frequency.HOURLY, interval = 1,
+            skipDates = setOf("2026-01-02"), endDate = "2026-01-03",
+        )
+        val occurrences = RecurrenceCalculator.occurrences(spec, utc).toList()
+        assertEquals(2 + 24, occurrences.size)
+        assertEquals(listOf("2026-01-01", "2026-01-03"), occurrences.map { it.date.toString() }.distinct())
+        assertEquals((0 until 26).toList(), occurrences.map { it.index })
+        val limited = spec.copy(endDate = null, maxOccurrences = 5)
+        assertEquals(5, RecurrenceCalculator.occurrences(limited, utc).count())
+    }
+
+    @Test
+    fun `hourly description says how often and from when`() {
+        val spec = ScheduleSpec("2026-01-05", "09:00", "UTC", frequency = Frequency.HOURLY, interval = 3)
+        assertEquals("Every 3 hours from 09:00 on 2026-01-05", RecurrenceCalculator.describe(spec, java.util.Locale.UK))
+    }
+
+    @Test
     fun `weekly schedule uses selected weekdays and never precedes start date`() {
         // 2026-01-07 is a Wednesday; Monday of that week is before the start and must be skipped.
         val spec = ScheduleSpec("2026-01-07", "09:00", "UTC", frequency = Frequency.WEEKLY, weekdays = setOf(1, 3, 5))

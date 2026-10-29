@@ -26,6 +26,7 @@ object RecurrenceCalculator {
     data class Occurrence(val index: Int, val date: LocalDate, val at: Long)
 
     private const val MAX_CANDIDATES = 20_000
+    private const val HOURS_PER_DAY = 24
 
     fun zoneFor(spec: ScheduleSpec, deviceZone: ZoneId): ZoneId = when (spec.zoneMode) {
         ZoneMode.FIXED -> runCatching { ZoneId.of(spec.timeZone) }.getOrDefault(deviceZone)
@@ -55,11 +56,11 @@ object RecurrenceCalculator {
 
         return sequence {
             var index = 0
-            for (date in candidateDates(spec, start, interval).take(MAX_CANDIDATES)) {
+            for ((date, at) in candidates(spec, start, time, zone, interval)) {
                 if (end != null && date.isAfter(end)) break
                 if (spec.maxOccurrences != null && index >= spec.maxOccurrences) break
                 if (date in skip) continue
-                yield(Occurrence(index, date, toEpoch(date, time, zone)))
+                yield(Occurrence(index, date, at))
                 index++
             }
         }
@@ -68,9 +69,24 @@ object RecurrenceCalculator {
     fun toEpoch(date: LocalDate, time: LocalTime, zone: ZoneId): Long =
         ZonedDateTime.of(date, time, zone).toInstant().toEpochMilli()
 
+    /**
+     * Hourly series step in elapsed time from the first send, so they stay [interval] real hours apart across
+     * daylight-saving changes. Every other frequency picks calendar dates and sends at the wall-clock time.
+     */
+    private fun candidates(spec: ScheduleSpec, start: LocalDate, time: LocalTime, zone: ZoneId, interval: Int): Sequence<Pair<LocalDate, Long>> {
+        if (spec.frequency == Frequency.HOURLY) {
+            val first = ZonedDateTime.of(start, time, zone).toInstant()
+            return generateSequence(first) { it.plus(interval.toLong(), ChronoUnit.HOURS) }
+                .take(MAX_CANDIDATES * HOURS_PER_DAY)
+                .map { it.atZone(zone).toLocalDate() to it.toEpochMilli() }
+        }
+        return candidateDates(spec, start, interval).take(MAX_CANDIDATES).map { it to toEpoch(it, time, zone) }
+    }
+
     private fun candidateDates(spec: ScheduleSpec, start: LocalDate, interval: Int): Sequence<LocalDate> =
         when (spec.frequency) {
             Frequency.ONCE -> sequenceOf(start)
+            Frequency.HOURLY -> emptySequence() // expanded by instant in candidates()
             Frequency.DAILY -> generateSequence(start) { it.plusDays(interval.toLong()) }
             Frequency.WEEKLY -> weekly(start, interval, spec.weekdays)
             Frequency.MONTHLY -> generateSequence(0L) { it + interval }
@@ -103,6 +119,7 @@ object RecurrenceCalculator {
         val start = TimeWindows.parseDate(spec.startDate)
         val base = when (spec.frequency) {
             Frequency.ONCE -> "Once on ${spec.startDate}"
+            Frequency.HOURLY -> "${every("hour")} from ${spec.time} on ${spec.startDate}"
             Frequency.DAILY -> every("day")
             Frequency.WEEKLY -> {
                 val days = spec.weekdays.sorted().ifEmpty { listOfNotNull(start?.dayOfWeek?.value) }
@@ -126,7 +143,7 @@ object RecurrenceCalculator {
             ).joinToString(" ")
         }
         val tail = buildList {
-            add("at ${spec.time}")
+            if (spec.frequency != Frequency.HOURLY) add("at ${spec.time}")
             if (spec.frequency != Frequency.ONCE) {
                 spec.endDate?.let { add("until $it") }
                 spec.maxOccurrences?.let { add("for $it occurrence${if (it == 1) "" else "s"}") }

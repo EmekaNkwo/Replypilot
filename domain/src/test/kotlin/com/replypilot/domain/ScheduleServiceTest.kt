@@ -12,6 +12,7 @@ import com.replypilot.domain.model.ScheduleSpec
 import com.replypilot.domain.model.ScheduleState
 import com.replypilot.domain.model.ZoneMode
 import com.replypilot.domain.scheduling.SaveResult
+import com.replypilot.domain.scheduling.ScheduleMaterializer
 import com.replypilot.domain.scheduling.ValidationField
 import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
@@ -34,6 +35,27 @@ class ScheduleServiceTest {
         val rows = h.executions.items
         assertEquals(setOf("Hello Ada", "Hello Ben"), rows.map { it.body }.toSet())
         assertTrue(rows.all { it.status == MessageStatus.SCHEDULED && it.simulated })
+    }
+
+    @Test
+    fun `hourly schedule fills the horizon and each send expires when the next is due`() = runTest {
+        val h = TestHarness()
+        val spec = ScheduleSpec("2026-01-05", "12:00", "UTC", frequency = Frequency.HOURLY, interval = 2)
+        h.saveOk(h.draft(spec = spec))
+        val rows = h.executions.items.sortedBy { it.plannedAt }
+        assertEquals(24, rows.size) // 48-hour horizon / every 2 hours
+        assertEquals(listOf(2 * HOUR_MS), rows.zipWithNext { a, b -> b.plannedAt - a.plannedAt }.distinct())
+        assertTrue(rows.all { it.expiresAt == it.plannedAt + 2 * HOUR_MS })
+    }
+
+    @Test
+    fun `effective expiry is the policy, capped at the interval for hourly schedules`() {
+        val h = TestHarness()
+        val weekly = h.draft(spec = ScheduleSpec("2026-01-05", "12:00", "UTC", frequency = Frequency.WEEKLY))
+        assertEquals(24 * 60, ScheduleMaterializer.expiryMinutes(weekly))
+        val hourly = h.draft(spec = ScheduleSpec("2026-01-05", "12:00", "UTC", frequency = Frequency.HOURLY, interval = 3))
+        assertEquals(3 * 60, ScheduleMaterializer.expiryMinutes(hourly))
+        assertEquals(30, ScheduleMaterializer.expiryMinutes(hourly.copy(policy = hourly.policy.copy(expireAfterMinutes = 30))))
     }
 
     @Test

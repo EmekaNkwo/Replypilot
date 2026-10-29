@@ -229,6 +229,7 @@ fun WhenSection(
     if (form.frequency == Frequency.ONCE) return
 
     val unit = when (form.frequency) {
+        Frequency.HOURLY -> "hour"
         Frequency.DAILY -> "day"
         Frequency.WEEKLY -> "week"
         Frequency.MONTHLY -> "month"
