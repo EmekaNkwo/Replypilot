@@ -19,6 +19,7 @@ class ComposerSnapshotTest {
     fun `a half-written message survives the screen being rebuilt`() {
         val form = ComposerForm(
             title = "Weekly check-in",
+            subject = "This week's agenda",
             channel = ChannelId.WHATSAPP,
             recipients = listOf(Recipient("Eze EZE", "Eze EZE", kind = RecipientKind.CHAT), Recipient("+2348000000001", "Ada")),
             body = "Hi {{firstName|there}}, see the agenda",
@@ -36,5 +37,14 @@ class ComposerSnapshotTest {
         val json = AppJson.encodeToString(ComposerSnapshot.serializer(), ComposerSnapshot.of(form))
         val restored = AppJson.decodeFromString(ComposerSnapshot.serializer(), json).toForm()
         assertEquals(form, restored)
+    }
+
+    @Test
+    fun `email subject is saved trimmed, and left out when blank or not email`() {
+        val email = ComposerForm(channel = ChannelId.EMAIL, subject = "  Fasting Day  ", body = "Hi")
+        assertEquals("Fasting Day", email.toDraft(0).subject)
+        assertEquals(null, email.copy(subject = "   ").toDraft(0).subject)
+        assertEquals(null, email.copy(channel = ChannelId.WHATSAPP).toDraft(0).subject)
+        assertEquals("Fasting Day", ComposerForm.from(email.toDraft(0), keepId = true).subject)
     }
 }

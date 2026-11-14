@@ -22,6 +22,7 @@ import com.replypilot.domain.model.MessageStatus
 import com.replypilot.domain.model.Recipient
 import com.replypilot.domain.model.RuleCondition
 import com.replypilot.domain.model.ScheduleSpec
+import com.replypilot.domain.model.ScheduleState
 import com.replypilot.domain.model.ScheduledMessage
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -75,6 +76,24 @@ class RoomPersistenceTest {
         db = open()
         assertEquals(schedule, RoomScheduleRepository(db).get("s1"))
         assertEquals(rule, RoomRuleRepository(db).get("r1"))
+    }
+
+    @Test
+    fun `a stale schedule write cannot undo a pause`() = runTest {
+        val repo = RoomScheduleRepository(db)
+        val active = ScheduledMessage(
+            id = "s1", title = "Fasting", channel = ChannelId.DEMO, recipients = listOf(Recipient("ada", "Ada")), body = "Hi",
+            spec = ScheduleSpec("2026-01-05", "09:30", "Africa/Lagos", frequency = Frequency.HOURLY, interval = 2), updatedAt = 100,
+        )
+        repo.upsert(active)
+        val paused = active.copy(state = ScheduleState.PAUSED, updatedAt = 200)
+        repo.upsert(paused)
+
+        assertFalse(repo.replaceIfUnchanged(active.copy(materializedUntil = 999, updatedAt = 300), expected = active))
+        assertEquals(paused, repo.get("s1"))
+
+        assertTrue(repo.replaceIfUnchanged(paused.copy(materializedUntil = 999, updatedAt = 300), expected = paused))
+        assertEquals(999L, repo.get("s1")?.materializedUntil)
     }
 
     @Test

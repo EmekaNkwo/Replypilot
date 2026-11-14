@@ -80,16 +80,17 @@ class ScheduleMaterializer(
         }
         val inserted = executions.insertIfAbsent(items)
         val hasMore = RecurrenceCalculator.next(schedule.spec, zone, until) != null
-        // Re-read: a pause, cancel or edit may have landed while rows were built. Rows inserted for a
-        // superseded schedule are harmless — the queue re-checks the schedule state before sending.
-        val latest = schedules.get(schedule.id)
-        if (latest == null || latest.state != ScheduleState.ACTIVE || latest.revision != schedule.revision) return inserted
-        schedules.upsert(
-            latest.copy(
+        // A pause, cancel or edit may land at any moment (the UI doesn't hold the queue lock), so the write only
+        // applies if the schedule is still exactly the one these rows were built from. A plain read-then-write
+        // here once overwrote a pause with ACTIVE/COMPLETED, and the queue then kept sending the "paused" schedule.
+        // Rows inserted for a superseded schedule are harmless — the queue re-checks the schedule before sending.
+        schedules.replaceIfUnchanged(
+            schedule.copy(
                 materializedUntil = until,
                 state = if (hasMore) ScheduleState.ACTIVE else ScheduleState.COMPLETED,
                 updatedAt = now,
             ),
+            expected = schedule,
         )
         return inserted
     }

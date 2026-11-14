@@ -101,7 +101,7 @@ class DashboardViewModel @Inject constructor(
                     Capability.NOTIFICATION_ACCESS -> usesDeviceChannels
                     Capability.POST_NOTIFICATIONS -> true
                     // Only matters once Auto-send is on: without it, background sends can't open WhatsApp.
-                    Capability.XIAOMI_BACKGROUND_START -> deviceState.permissions.any { it.capability == Capability.AUTO_SEND && it.granted }
+                    Capability.XIAOMI_BACKGROUND_START, Capability.XIAOMI_LOCK_SCREEN -> deviceState.permissions.any { it.capability == Capability.AUTO_SEND && it.granted }
                     else -> false
                 }
             },

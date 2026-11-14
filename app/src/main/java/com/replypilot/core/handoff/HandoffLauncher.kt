@@ -23,6 +23,7 @@ object HandoffLauncher {
 
     fun launch(context: Context, handoff: ManualHandoff, uriFor: (Attachment) -> Uri? = { null }): Outcome {
         if (handoff.attachments.isNotEmpty()) return share(context, handoff, uriFor)
+        composeEmail(context, handoff)?.let { return it }
         val intent = when (handoff.kind) {
             ManualHandoff.Kind.COMPOSE_SMS -> handoff.uri?.let {
                 Intent(Intent.ACTION_SENDTO, Uri.parse(it)).putExtra("sms_body", handoff.text)
@@ -38,6 +39,17 @@ object HandoffLauncher {
         return if (fallback != null && start(context, fallback)) Outcome.CopiedAndOpened else Outcome.Copied
     }
 
+    /** Gmail first, then any mail app; null for older handoffs saved without an address (they use their mailto uri). */
+    private fun composeEmail(context: Context, handoff: ManualHandoff): Outcome? {
+        if (handoff.kind != ManualHandoff.Kind.COMPOSE_EMAIL) return null
+        val address = handoff.recipientAddress?.takeIf { it.isNotBlank() } ?: return null
+        val opened = start(context, EmailIntents.compose(address, handoff.subject, handoff.text, EmailIntents.GMAIL)) ||
+            start(context, EmailIntents.compose(address, handoff.subject, handoff.text, packageName = null))
+        if (opened) return Outcome.Opened
+        copy(context, handoff.text)
+        return Outcome.Copied
+    }
+
     private fun share(context: Context, handoff: ManualHandoff, uriFor: (Attachment) -> Uri?): Outcome {
         val uris = handoff.attachments.map { it to uriFor(it) }
         val missing = uris.filter { it.second == null }.map { it.first.fileName }
@@ -50,9 +62,11 @@ object HandoffLauncher {
             email = address?.takeIf { pkg == null && it.contains('@') },
             smsNumber = address?.takeIf { pkg != null && !pkg.startsWith("com.whatsapp") && it.any(Char::isDigit) && !it.contains('@') && it.none(Char::isLetter) },
         )
-        val intent = ShareIntents.build(uris.mapNotNull { it.second }, handoff.attachments.map { it.mimeType }, handoff.text, target)
+        val intent = ShareIntents.build(uris.mapNotNull { it.second }, handoff.attachments.map { it.mimeType }, handoff.text, target, handoff.subject)
         if (handoff.text.isNotBlank()) copy(context, handoff.text)
-        val started = start(context, intent) || (pkg != null && start(context, Intent.createChooser(intent.setPackage(null), null)))
+        // Email shares go to Gmail first; it's the app the email flow is built around.
+        val gmailFirst = target.email != null && start(context, Intent(intent).setPackage(EmailIntents.GMAIL))
+        val started = gmailFirst || start(context, intent) || (pkg != null && start(context, Intent.createChooser(intent.setPackage(null), null)))
         return if (started) Outcome.Shared else Outcome.Copied
     }
 

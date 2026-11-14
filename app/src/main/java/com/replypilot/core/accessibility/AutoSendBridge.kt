@@ -16,6 +16,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,9 +111,8 @@ class AutoSendBridge @Inject constructor(
     /** One unattended send at a time, only on an unlocked phone and where the phone lets ReplyPilot open WhatsApp. */
     private suspend fun drive(target: AutoSendTarget, block: suspend (WhatsAppAutomator) -> AutoSendResult): AutoSendResult = mutex.withLock {
         val running = service ?: return@withLock if (isEnabled()) AutoSendResult.NotReady("Auto-send is starting; try again shortly") else AutoSendResult.Disabled
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked == true) return@withLock AutoSendResult.Locked
         wakeScreen()
+        if (!clearLockScreen(running)) return@withLock AutoSendResult.Locked
         val startedFromApp = foreground.isForeground
         if (platform.xiaomiBackgroundStartAllowed() == false && !startedFromApp) {
             return@withLock AutoSendResult.BlockedByPhone
@@ -240,6 +240,27 @@ class AutoSendBridge @Inject constructor(
         }
     }
 
+    /**
+     * True when nothing is in the way of the send. With the screen off the phone shows its lock screen: a swipe-only
+     * one is dismissed here; a PIN, pattern or password is left alone and the send waits for the user to unlock.
+     */
+    private suspend fun clearLockScreen(running: AutoSendService): Boolean {
+        val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return true
+        return when (LockScreenPolicy.decide(keyguard.isKeyguardLocked, keyguard.isDeviceSecure)) {
+            LockScreenPolicy.Action.PROCEED -> true
+            LockScreenPolicy.Action.WAIT_FOR_UNLOCK -> false
+            LockScreenPolicy.Action.DISMISS -> {
+                withContext(Dispatchers.Main) { running.dismissLockScreen() }
+                val cleared = withTimeoutOrNull(UNLOCK_TIMEOUT_MS) {
+                    while (keyguard.isKeyguardLocked) delay(UNLOCK_POLL_MS)
+                    true
+                } ?: false
+                Log.i(TAG, "Swipe lock screen dismissed for auto-send: $cleared")
+                cleared
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun wakeScreen() {
         val power = context.getSystemService(PowerManager::class.java) ?: return
@@ -252,6 +273,8 @@ class AutoSendBridge @Inject constructor(
     private companion object {
         const val TAG = "ReplyPilotAutoSend"
         const val WAKE_MS = 30_000L
+        const val UNLOCK_TIMEOUT_MS = 5_000L
+        const val UNLOCK_POLL_MS = 100L
         const val PICK_TIMEOUT_MS = 3 * 60_000L
         const val MULTI_PICK_TIMEOUT_MS = 10 * 60_000L
         const val ASSIST_TIMEOUT_MS = 10 * 60_000L

@@ -111,6 +111,11 @@ class AutoSendService : AccessibilityService() {
         return runCatching { startActivity(intent) }.isSuccess
     }
 
+    /** Starts the invisible screen that dismisses a swipe-only lock screen (started from here: the service may open screens). */
+    internal fun dismissLockScreen(): Boolean = runCatching {
+        startActivity(Intent(this, DismissLockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    }.onFailure { Log.w("ReplyPilotAutoSend", "Couldn't open the lock-screen dismisser", it) }.isSuccess
+
     /**
      * Brings back the ReplyPilot screen the user left (e.g. the composer), not a new one: a launch intent only reuses the
      * open screen when it matches how the app was first opened, so after a notification or deep link it would start

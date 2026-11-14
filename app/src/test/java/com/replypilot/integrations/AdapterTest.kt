@@ -167,7 +167,23 @@ class AdapterTest {
         val outcome = EmailAdapter().send(OutboundMessage("e", "k", Recipient("ada@example.com", "Ada"), "Hello"))
         val handoff = (outcome as SendOutcome.NeedsManualAction).handoff
         assertEquals(ManualHandoff.Kind.COMPOSE_EMAIL, handoff.kind)
-        assertTrue(requireNotNull(handoff.uri).startsWith("mailto:ada%40example.com"))
+        assertEquals("mailto:ada@example.com?subject=Hello&body=Hello", handoff.uri)
+    }
+
+    @Test
+    fun `email handoff carries the recipient, subject and body`() = runTest {
+        val message = OutboundMessage("e", "k", Recipient(" ada@example.com ", "Ada"), "Hello Ada,\nSee you Sunday.", subject = "Fasting Day")
+        val handoff = (EmailAdapter().send(message) as SendOutcome.NeedsManualAction).handoff
+        assertEquals("ada@example.com", handoff.recipientAddress)
+        assertEquals("Fasting Day", handoff.subject)
+        assertEquals("Hello Ada,\nSee you Sunday.", handoff.text)
+    }
+
+    @Test
+    fun `email without a subject uses the first line of the body`() = runTest {
+        val message = OutboundMessage("e", "k", Recipient("ada@example.com", "Ada"), "Choir dues reminder\nPlease pay by Friday.", subject = " ")
+        val handoff = (EmailAdapter().send(message) as SendOutcome.NeedsManualAction).handoff
+        assertEquals("Choir dues reminder", handoff.subject)
     }
 
     @Test

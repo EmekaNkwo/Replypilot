@@ -17,6 +17,8 @@ data class OutboundMessage(
     /** Set for auto-replies: lets device adapters reply in place to the original notification. */
     val replyTarget: String? = null,
     val attachments: List<Attachment> = emptyList(),
+    /** Email subject from the schedule, when it has one. */
+    val subject: String? = null,
 )
 
 /** What the channel actually reported. Acceptance is never reported as delivery. */

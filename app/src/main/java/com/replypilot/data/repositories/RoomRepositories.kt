@@ -41,6 +41,10 @@ class RoomScheduleRepository @Inject constructor(db: ReplyPilotDatabase) : Sched
     override suspend fun all() = dao.all().map { it.toDomain() }
     override suspend fun get(id: String) = dao.get(id)?.toDomain()
     override suspend fun upsert(message: ScheduledMessage) = dao.upsert(message.toEntity())
+    override suspend fun replaceIfUnchanged(message: ScheduledMessage, expected: ScheduledMessage): Boolean {
+        val e = message.toEntity()
+        return dao.replaceIf(e.id, e.title, e.channel, e.state, e.isDemo, e.updatedAt, e.payload, expected.state.name, expected.updatedAt) == 1
+    }
     override suspend fun delete(id: String) = dao.delete(id)
 }
 

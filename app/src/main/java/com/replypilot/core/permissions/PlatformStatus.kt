@@ -40,7 +40,8 @@ enum class Capability(val title: String, val why: String, val requiredFor: Strin
     AUTO_SEND(
         "WhatsApp Auto-send",
         "An Accessibility service that sends the WhatsApp messages you schedule: it opens the chat, presses Send and checks the " +
-            "message went out. It works only inside WhatsApp, only for your scheduled messages, and needs the phone unlocked.",
+            "message went out. It works only inside WhatsApp, only for your scheduled messages. With the screen off it turns the " +
+            "screen on and clears a swipe lock screen; with a PIN, pattern or password it waits until you unlock.",
         "Sending scheduled WhatsApp messages without tapping (optional)",
     ),
     XIAOMI_BACKGROUND_START(
@@ -48,6 +49,12 @@ enum class Capability(val title: String, val why: String, val requiredFor: Strin
         "Xiaomi phones block apps from opening screens while they're in the background. Auto-send needs this to open WhatsApp " +
             "at the scheduled time. In the next screen, allow “Display pop-up windows while running in the background”.",
         "Auto-send while you're not using ReplyPilot (Xiaomi, Redmi, POCO)",
+    ),
+    XIAOMI_LOCK_SCREEN(
+        "Show on lock screen (Xiaomi)",
+        "Xiaomi phones stop apps from appearing over the lock screen. Auto-send needs this to wake the screen and clear a " +
+            "swipe lock screen when a message is due while the screen is off. In the next screen, allow “Show on Lock screen”.",
+        "Auto-send while the screen is off (Xiaomi, Redmi, POCO)",
     ),
     BATTERY_UNRESTRICTED(
         "Unrestricted battery",
@@ -61,6 +68,7 @@ data class CapabilityState(val capability: Capability, val granted: Boolean, val
 
 /** Reads permission and device state. Never changes system settings; it only builds intents for the user to act on. */
 private const val MIUI_OP_BACKGROUND_START = 10021
+private const val MIUI_OP_SHOW_WHEN_LOCKED = 10020
 
 @Singleton
 class PlatformStatus @Inject constructor(@ApplicationContext private val context: Context) {
@@ -92,12 +100,17 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
      * Xiaomi's own "start in background" app-op (10021). Null when unknown (not Xiaomi, or the check is unavailable).
      * Android's public API can't see it, so this uses the documented-by-practice hidden AppOpsManager check.
      */
-    fun xiaomiBackgroundStartAllowed(): Boolean? {
+    fun xiaomiBackgroundStartAllowed(): Boolean? = miuiOpAllowed(MIUI_OP_BACKGROUND_START)
+
+    /** Xiaomi's "Show on Lock screen" permission; null on other phones or when it can't be read. */
+    fun xiaomiLockScreenAllowed(): Boolean? = miuiOpAllowed(MIUI_OP_SHOW_WHEN_LOCKED)
+
+    private fun miuiOpAllowed(op: Int): Boolean? {
         if (!isXiaomi()) return null
         return runCatching {
             val ops = context.getSystemService(AppOpsManager::class.java)
             val check = AppOpsManager::class.java.getMethod("checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
-            check.invoke(ops, MIUI_OP_BACKGROUND_START, Process.myUid(), context.packageName) as Int == AppOpsManager.MODE_ALLOWED
+            check.invoke(ops, op, Process.myUid(), context.packageName) as Int == AppOpsManager.MODE_ALLOWED
         }.getOrNull()
     }
 
@@ -112,6 +125,7 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
         CapabilityState(Capability.EXACT_ALARMS, exactAlarmsAllowed(), Build.VERSION.SDK_INT >= Build.VERSION_CODES.S),
         CapabilityState(Capability.AUTO_SEND, autoSendEnabled()),
         CapabilityState(Capability.XIAOMI_BACKGROUND_START, xiaomiBackgroundStartAllowed() != false, applicable = isXiaomi()),
+        CapabilityState(Capability.XIAOMI_LOCK_SCREEN, xiaomiLockScreenAllowed() != false, applicable = isXiaomi()),
         CapabilityState(Capability.BATTERY_UNRESTRICTED, batteryUnrestricted()),
     )
 
@@ -138,7 +152,7 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
             null
         }
         Capability.AUTO_SEND -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        Capability.XIAOMI_BACKGROUND_START -> xiaomiPermissionEditor()
+        Capability.XIAOMI_BACKGROUND_START, Capability.XIAOMI_LOCK_SCREEN -> xiaomiPermissionEditor()
         Capability.BATTERY_UNRESTRICTED -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

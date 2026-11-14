@@ -78,6 +78,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Invisible: wakes the screen and dismisses a swipe-only lock screen for a scheduled auto-send. -->
+        <activity
+            android:name=".core.accessibility.DismissLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".core.notifications.MessageNotificationListener"
             android:exported="false"

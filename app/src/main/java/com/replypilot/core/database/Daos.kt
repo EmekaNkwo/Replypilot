@@ -22,6 +22,16 @@ interface ScheduleDao {
     @Upsert
     suspend fun upsert(entity: ScheduleEntity)
 
+    @Query(
+        "UPDATE schedules SET title = :title, channel = :channel, state = :state, isDemo = :isDemo, " +
+            "updatedAt = :updatedAt, payload = :payload " +
+            "WHERE id = :id AND state = :expectedState AND updatedAt = :expectedUpdatedAt",
+    )
+    suspend fun replaceIf(
+        id: String, title: String, channel: String, state: String, isDemo: Boolean, updatedAt: Long, payload: String,
+        expectedState: String, expectedUpdatedAt: Long,
+    ): Int
+
     @Query("DELETE FROM schedules WHERE id = :id")
     suspend fun delete(id: String)
 

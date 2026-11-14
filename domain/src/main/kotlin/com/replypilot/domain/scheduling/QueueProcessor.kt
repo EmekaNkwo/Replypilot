@@ -129,7 +129,7 @@ class QueueProcessor(
 
         val adapter = adapters.get(item.channel)
             ?: return finish(item, MessageStatus.FAILED, FailureCode.NOT_CONFIGURED, "No integration is installed for ${item.channel.displayName}")
-        val outbound = OutboundMessage(item.id, item.idempotencyKey, item.recipient, item.body, item.replyTarget, item.attachments)
+        val outbound = OutboundMessage(item.id, item.idempotencyKey, item.recipient, item.body, item.replyTarget, item.attachments, subjectFor(item))
         activity.forExecution(item, ActivityType.EXECUTION_STARTED, ActivityResult.PENDING)
 
         val outcome = try {
@@ -204,6 +204,9 @@ class QueueProcessor(
         }
         return null
     }
+
+    private suspend fun subjectFor(item: ExecutionItem): String? =
+        if (item.source == ExecutionSource.SCHEDULED) schedules.get(item.sourceId)?.subject else null
 
     /** Auto-reply rows address the conversation key when the channel exposes no sender address. */
     private suspend fun takeoverActive(item: ExecutionItem, now: Long): Boolean =

@@ -38,6 +38,8 @@ data class ManualHandoff(
     val attachments: List<Attachment> = emptyList(),
     /** Who the share is for, when the target app can take it (email address, phone number for SMS/WhatsApp). */
     val recipientAddress: String? = null,
+    /** Email subject line ([Kind.COMPOSE_EMAIL], or [Kind.SHARE_FILES] to an email address). */
+    val subject: String? = null,
 ) {
     @Serializable
     enum class Kind(val label: String) {

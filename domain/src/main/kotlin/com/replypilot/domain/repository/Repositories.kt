@@ -22,6 +22,12 @@ interface ScheduleRepository {
     suspend fun all(): List<ScheduledMessage>
     suspend fun get(id: String): ScheduledMessage?
     suspend fun upsert(message: ScheduledMessage)
+
+    /**
+     * Writes [message] only if the stored schedule still has [expected]'s state and updatedAt, so a background
+     * write can't undo a pause, cancel or edit that landed after it read the schedule. False when it changed.
+     */
+    suspend fun replaceIfUnchanged(message: ScheduledMessage, expected: ScheduledMessage): Boolean
     suspend fun delete(id: String)
 }
 

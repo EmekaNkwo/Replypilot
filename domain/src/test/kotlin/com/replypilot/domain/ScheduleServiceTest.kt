@@ -135,6 +135,59 @@ class ScheduleServiceTest {
     }
 
     @Test
+    fun `a pause that lands while the queue is materializing is not undone`() = runTest {
+        val h = TestHarness()
+        val everyTwoHours = ScheduleSpec("2026-01-05", "12:00", "UTC", frequency = Frequency.HOURLY, interval = 2)
+        val saved = h.saveOk(h.draft(spec = everyTwoHours)).schedule
+        assertEquals(ScheduleState.ACTIVE, saved.state)
+        // The background queue reads the schedule, then the user taps Pause before the queue writes it back.
+        val racing = PauseMidWrite(h.schedules, saved.id)
+        val materializer = ScheduleMaterializer(racing, h.executions, h.contacts, h.settings, h.clock, h.ids)
+        h.clock.advance(HOUR_MS)
+        materializer.materialize(h.schedules.get(saved.id)!!)
+
+        assertEquals(ScheduleState.PAUSED, h.schedules.get(saved.id)?.state)
+    }
+
+    /** Simulates the user's pause landing between the materializer's read and its write. */
+    private class PauseMidWrite(
+        private val inner: com.replypilot.domain.simulation.InMemoryScheduleRepository,
+        private val id: String,
+    ) : com.replypilot.domain.repository.ScheduleRepository by inner {
+        private var armed = true
+
+        private suspend fun pauseOnce() {
+            if (!armed) return
+            armed = false
+            inner.get(id)?.let { inner.upsert(it.copy(state = ScheduleState.PAUSED, updatedAt = it.updatedAt + 1)) }
+        }
+
+        override suspend fun get(id: String) = inner.get(id).also { pauseOnce() }
+
+        override suspend fun upsert(message: com.replypilot.domain.model.ScheduledMessage) {
+            pauseOnce()
+            inner.upsert(message)
+        }
+
+        override suspend fun replaceIfUnchanged(
+            message: com.replypilot.domain.model.ScheduledMessage,
+            expected: com.replypilot.domain.model.ScheduledMessage,
+        ): Boolean {
+            pauseOnce()
+            return inner.replaceIfUnchanged(message, expected)
+        }
+    }
+
+    @Test
+    fun `the schedule's email subject is handed to the channel`() = runTest {
+        val h = TestHarness()
+        h.saveOk(h.draft().copy(subject = "Fasting and Prayer Day"))
+        h.clock.advance(3 * HOUR_MS)
+        h.processor().process()
+        assertEquals("Fasting and Prayer Day", h.adapter.sent.single().subject)
+    }
+
+    @Test
     fun `cancelling a schedule cancels its pending rows`() = runTest {
         val h = TestHarness()
         val saved = h.saveOk(h.draft()).schedule

@@ -47,6 +47,7 @@ import com.replypilot.core.design.ConfirmDialog
 import com.replypilot.core.design.SectionHeader
 import com.replypilot.core.design.Spacing
 import com.replypilot.domain.model.ChannelCapability
+import com.replypilot.domain.model.ChannelId
 import com.replypilot.domain.model.ZoneMode
 import com.replypilot.domain.scheduling.Severity
 import com.replypilot.domain.scheduling.ValidationField
@@ -139,6 +140,14 @@ fun ComposerScreen(nav: AppNavigator, scheduleId: String?, templateId: String?, 
                 onAddManual = viewModel::addManual, onRemove = viewModel::removeRecipient,
             )
             FieldIssues(state.issues, ValidationField.RECIPIENTS, state.showErrors)
+
+            if (form.channel == ChannelId.EMAIL) {
+                OutlinedTextField(
+                    value = form.subject, onValueChange = { v -> viewModel.edit { it.copy(subject = v) } },
+                    label = { Text("Subject") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    supportingText = { Text("Leave empty to use the message's first line") },
+                )
+            }
 
             SectionHeader("Message")
             val limit = state.channelStatus?.descriptor?.maxMessageLength

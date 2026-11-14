@@ -22,6 +22,8 @@ data class ComposerForm(
     val editingId: String = "",
     val original: ScheduledMessage? = null,
     val title: String = "",
+    /** Email only: the subject line. Blank uses the message's first line. */
+    val subject: String = "",
     val channel: ChannelId = ChannelId.DEMO,
     val recipients: List<Recipient> = emptyList(),
     val body: String = "",
@@ -71,6 +73,7 @@ data class ComposerForm(
         return base.copy(
             id = editingId,
             title = title.trim().ifBlank { recipients.firstOrNull()?.let { "Message to ${it.displayName}" } ?: "Scheduled message" },
+            subject = subject.trim().takeIf { it.isNotEmpty() && channel == ChannelId.EMAIL },
             channel = channel,
             recipients = recipients,
             body = body,
@@ -97,6 +100,7 @@ data class ComposerForm(
                 editingId = if (keepId) schedule.id else "",
                 original = if (keepId) schedule else null,
                 title = schedule.title,
+                subject = schedule.subject.orEmpty(),
                 channel = schedule.channel,
                 recipients = schedule.recipients,
                 body = schedule.body,
@@ -150,6 +154,7 @@ data class ComposerSnapshot(
     val quietHours: QuietHoursBehavior,
     val expireMinutes: String,
     val maxRetries: String,
+    val subject: String = "",
 ) {
     fun toForm(): ComposerForm = ComposerForm(
         editingId = editingId, original = original, title = title, channel = channel, recipients = recipients, body = body,
@@ -158,7 +163,7 @@ data class ComposerSnapshot(
         zoneId = zoneId, zoneMode = zoneMode, frequency = frequency, interval = interval, weekdays = weekdays,
         monthlyMode = monthlyMode, endDate = endDate?.let(TimeWindows::parseDate), maxOccurrences = maxOccurrences,
         skipDates = skipDates.mapNotNull(TimeWindows::parseDate).toSet(), quietHours = quietHours,
-        expireMinutes = expireMinutes, maxRetries = maxRetries,
+        expireMinutes = expireMinutes, maxRetries = maxRetries, subject = subject,
     )
 
     companion object {
@@ -166,7 +171,7 @@ data class ComposerSnapshot(
             f.editingId, f.original, f.title, f.channel, f.recipients, f.body, f.templateId, f.attachments, f.sendNow,
             f.date.toString(), f.time.toString(), f.zoneId, f.zoneMode, f.frequency, f.interval, f.weekdays, f.monthlyMode,
             f.endDate?.toString(), f.maxOccurrences, f.skipDates.map { it.toString() }.toSet(), f.quietHours,
-            f.expireMinutes, f.maxRetries,
+            f.expireMinutes, f.maxRetries, f.subject,
         )
     }
 }

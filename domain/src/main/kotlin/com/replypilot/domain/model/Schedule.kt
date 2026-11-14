@@ -101,6 +101,8 @@ data class ScheduledMessage(
     val recipients: List<Recipient>,
     val body: String,
     val templateId: String? = null,
+    /** Email subject line; null means the body's first line is used. Ignored by other channels. */
+    val subject: String? = null,
     /** Files sent with every occurrence; the body becomes their caption. */
     val attachments: List<Attachment> = emptyList(),
     val spec: ScheduleSpec,

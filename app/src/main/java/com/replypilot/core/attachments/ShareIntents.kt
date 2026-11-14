@@ -14,7 +14,7 @@ object ShareIntents {
         val smsNumber: String? = null,
     )
 
-    fun build(uris: List<Uri>, mimeTypes: List<String>, text: String?, target: Target): Intent {
+    fun build(uris: List<Uri>, mimeTypes: List<String>, text: String?, target: Target, subject: String? = null): Intent {
         require(uris.isNotEmpty()) { "Nothing to share" }
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
@@ -34,7 +34,8 @@ object ShareIntents {
         target.smsNumber?.let { intent.putExtra("address", it) }
         target.email?.let {
             intent.putExtra(Intent.EXTRA_EMAIL, arrayOf(it))
-            text?.lineSequence()?.firstOrNull()?.take(SUBJECT_CHARS)?.let { subject -> intent.putExtra(Intent.EXTRA_SUBJECT, subject) }
+            (subject?.takeIf { s -> s.isNotBlank() } ?: text?.lineSequence()?.firstOrNull()?.take(SUBJECT_CHARS))
+                ?.let { s -> intent.putExtra(Intent.EXTRA_SUBJECT, s) }
             // Only email apps should offer to handle it.
             intent.selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
         }

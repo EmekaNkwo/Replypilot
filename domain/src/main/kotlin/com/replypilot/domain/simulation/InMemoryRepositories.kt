@@ -72,6 +72,15 @@ class InMemoryScheduleRepository : ScheduleRepository {
     override suspend fun all() = store.values
     override suspend fun get(id: String) = store.get(id)
     override suspend fun upsert(message: ScheduledMessage) = store.put(message)
+    override suspend fun replaceIfUnchanged(message: ScheduledMessage, expected: ScheduledMessage): Boolean {
+        var replaced = false
+        store.state.update { current ->
+            val stored = current[expected.id]
+            replaced = stored != null && stored.state == expected.state && stored.updatedAt == expected.updatedAt
+            if (replaced) current + (message.id to message) else current
+        }
+        return replaced
+    }
     override suspend fun delete(id: String) = store.remove(id)
 }
 
