@@ -9,6 +9,7 @@ captures/
 
 # Release signing: never commit the key or its passwords. Back them up somewhere safe.
 keystore/
+*.log
 keystore.properties
 *.jks
 *.keystore
