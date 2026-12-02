@@ -1,5 +1,7 @@
 # ReplyPilot
 
+[![CI](https://github.com/EmekaNkwo/Replypilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EmekaNkwo/Replypilot/actions/workflows/ci.yml)
+
 **Intelligent messaging scheduler & auto-responder for Android.**
 You define the rules, ReplyPilot carries out the actions it is permitted to, and you stay in control.
 
