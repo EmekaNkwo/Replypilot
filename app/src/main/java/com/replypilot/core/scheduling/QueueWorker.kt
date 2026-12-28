@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.replypilot.core.accessibility.AutoSendBridge
 import com.replypilot.core.notifications.AlertNotifier
 import com.replypilot.domain.common.DAY_MS
 import com.replypilot.domain.model.MessageStatus
@@ -26,6 +27,7 @@ class QueueWorker @AssistedInject constructor(
     private val activity: ActivityRepository,
     private val conversations: ConversationRepository,
     private val notifier: AlertNotifier,
+    private val autoSend: AutoSendBridge,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = try {
@@ -38,6 +40,7 @@ class QueueWorker @AssistedInject constructor(
             awaitingReview = executions.withStatus(setOf(MessageStatus.AWAITING_REVIEW)).size,
             failedToday = executions.withStatus(setOf(MessageStatus.FAILED)).count { it.updatedAt >= now - DAY_MS && !it.simulated },
         )
+        notifier.notifyAutoSendStopped(report.deferred > 0 && autoSend.isStopped)
         Log.i(TAG, "Queue run: $report")
         Result.success()
     } catch (e: CancellationException) {

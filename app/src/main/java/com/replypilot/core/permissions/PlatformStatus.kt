@@ -56,6 +56,12 @@ enum class Capability(val title: String, val why: String, val requiredFor: Strin
             "swipe lock screen when a message is due while the screen is off. In the next screen, allow “Show on Lock screen”.",
         "Auto-send while the screen is off (Xiaomi, Redmi, POCO)",
     ),
+    XIAOMI_AUTOSTART(
+        "Autostart (Xiaomi)",
+        "Xiaomi phones stop background apps and keep them stopped, which also switches Auto-send off silently. " +
+            "In the next screen, turn on Autostart for ReplyPilot.",
+        "Keeping Auto-send running (Xiaomi, Redmi, POCO)",
+    ),
     BATTERY_UNRESTRICTED(
         "Unrestricted battery",
         "Some phones stop background apps aggressively. Exempting ReplyPilot makes scheduled work more dependable. " +
@@ -68,6 +74,7 @@ data class CapabilityState(val capability: Capability, val granted: Boolean, val
 
 /** Reads permission and device state. Never changes system settings; it only builds intents for the user to act on. */
 private const val MIUI_OP_BACKGROUND_START = 10021
+private const val MIUI_OP_AUTOSTART = 10008
 private const val MIUI_OP_SHOW_WHEN_LOCKED = 10020
 
 @Singleton
@@ -105,6 +112,9 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
     /** Xiaomi's "Show on Lock screen" permission; null on other phones or when it can't be read. */
     fun xiaomiLockScreenAllowed(): Boolean? = miuiOpAllowed(MIUI_OP_SHOW_WHEN_LOCKED)
 
+    /** Xiaomi's Autostart switch; null on other phones or when it can't be read. */
+    fun xiaomiAutostartAllowed(): Boolean? = miuiOpAllowed(MIUI_OP_AUTOSTART)
+
     private fun miuiOpAllowed(op: Int): Boolean? {
         if (!isXiaomi()) return null
         return runCatching {
@@ -126,6 +136,7 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
         CapabilityState(Capability.AUTO_SEND, autoSendEnabled()),
         CapabilityState(Capability.XIAOMI_BACKGROUND_START, xiaomiBackgroundStartAllowed() != false, applicable = isXiaomi()),
         CapabilityState(Capability.XIAOMI_LOCK_SCREEN, xiaomiLockScreenAllowed() != false, applicable = isXiaomi()),
+        CapabilityState(Capability.XIAOMI_AUTOSTART, xiaomiAutostartAllowed() != false, applicable = isXiaomi()),
         CapabilityState(Capability.BATTERY_UNRESTRICTED, batteryUnrestricted()),
     )
 
@@ -135,6 +146,11 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
             .putExtra("extra_pkgname", context.packageName)
         return if (editor.resolveActivity(context.packageManager) != null) editor
         else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+    }
+
+    private fun xiaomiAutostartSettings(): Intent {
+        val autostart = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+        return if (autostart.resolveActivity(context.packageManager) != null) autostart else xiaomiPermissionEditor()
     }
 
     /** Settings screen for a capability, or null when it is granted through a runtime permission dialog. */
@@ -153,6 +169,7 @@ class PlatformStatus @Inject constructor(@ApplicationContext private val context
         }
         Capability.AUTO_SEND -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         Capability.XIAOMI_BACKGROUND_START, Capability.XIAOMI_LOCK_SCREEN -> xiaomiPermissionEditor()
+        Capability.XIAOMI_AUTOSTART -> xiaomiAutostartSettings()
         Capability.BATTERY_UNRESTRICTED -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     }?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

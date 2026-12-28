@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.replypilot.BuildConfig
@@ -74,7 +75,18 @@ class AutoSendBridge @Inject constructor(
     @Volatile
     private var session: ChatSession? = null
 
+    private val createdAt = SystemClock.elapsedRealtime()
+
     val isRunning: Boolean get() = service != null
+
+    /** Switched on by the user but not running: Android doesn't reconnect a service whose process the phone killed. */
+    val isStopped: Boolean get() = service == null && isEnabled()
+
+    /** Just after the process starts, Android may still be connecting the service; give it a moment. */
+    private suspend fun awaitService(): AutoSendService? {
+        while (isStopped && SystemClock.elapsedRealtime() - createdAt < CONNECT_GRACE_MS) delay(CONNECT_POLL_MS)
+        return service
+    }
 
     internal fun attach(service: AutoSendService) {
         this.service = service
@@ -110,7 +122,7 @@ class AutoSendBridge @Inject constructor(
 
     /** One unattended send at a time, only on an unlocked phone and where the phone lets ReplyPilot open WhatsApp. */
     private suspend fun drive(target: AutoSendTarget, block: suspend (WhatsAppAutomator) -> AutoSendResult): AutoSendResult = mutex.withLock {
-        val running = service ?: return@withLock if (isEnabled()) AutoSendResult.NotReady("Auto-send is starting; try again shortly") else AutoSendResult.Disabled
+        val running = awaitService() ?: return@withLock if (isEnabled()) AutoSendResult.ServiceStopped else AutoSendResult.Disabled
         wakeScreen()
         if (!clearLockScreen(running)) return@withLock AutoSendResult.Locked
         val startedFromApp = foreground.isForeground
@@ -273,6 +285,8 @@ class AutoSendBridge @Inject constructor(
     private companion object {
         const val TAG = "ReplyPilotAutoSend"
         const val WAKE_MS = 30_000L
+        const val CONNECT_GRACE_MS = 10_000L
+        const val CONNECT_POLL_MS = 200L
         const val UNLOCK_TIMEOUT_MS = 5_000L
         const val UNLOCK_POLL_MS = 100L
         const val PICK_TIMEOUT_MS = 3 * 60_000L

@@ -55,6 +55,21 @@ class GroupAndLockTest {
     }
 
     @Test
+    fun `a stopped auto-send service defers the send until it is running again`() = runTest {
+        val h = TestHarness()
+        h.adapter.outcomes = MutableList(6) { SendOutcome.Failed(FailureCode.AUTO_SEND_STOPPED, "The phone stopped Auto-send") }
+        h.scheduleService.save(h.draft(channel = ChannelId.DEMO))
+        h.clock.advance(2 * HOUR_MS)
+        repeat(6) { h.processor().process(); h.clock.advance(5 * MINUTE_MS) }
+        val waiting = h.executions.items.single()
+        assertEquals(MessageStatus.SCHEDULED, waiting.status)
+        assertEquals(0, waiting.attempts)
+        assertEquals(FailureCode.AUTO_SEND_STOPPED.label, waiting.statusReason)
+        h.processor().process()
+        assertEquals(MessageStatus.SUBMITTED, h.executions.items.single().status)
+    }
+
+    @Test
     fun `a chat picked by name is accepted and personalised like a person`() = runTest {
         val h = TestHarness()
         val chat = Recipient("Eze EZE", "Eze EZE", kind = RecipientKind.CHAT)

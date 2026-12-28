@@ -125,6 +125,7 @@ class DeviceNotificationAdapter(
             AutoSendResult.Sent -> SendOutcome.Submitted(providerRef = null, detail = "Sent automatically — confirmed in ${spec.channel.displayName}")
             AutoSendResult.Disabled -> SendOutcome.NeedsManualAction("Auto-send is off. Tap to finish sending.", handoff)
             AutoSendResult.Locked -> SendOutcome.Failed(FailureCode.DEVICE_LOCKED, "Phone is locked")
+            AutoSendResult.ServiceStopped -> SendOutcome.Failed(FailureCode.AUTO_SEND_STOPPED, "The phone stopped Auto-send")
             AutoSendResult.BlockedByPhone -> SendOutcome.Failed(
                 FailureCode.PERMISSION_MISSING,
                 "Your phone blocked ReplyPilot from opening ${spec.channel.displayName} in the background. " +

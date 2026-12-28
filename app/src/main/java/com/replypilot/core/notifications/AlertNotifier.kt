@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.replypilot.MainActivity
 import com.replypilot.R
+import com.replypilot.core.permissions.Capability
 import com.replypilot.core.permissions.PlatformStatus
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -58,8 +59,35 @@ class AlertNotifier @Inject constructor(
         NotificationManagerCompat.from(context).notify(ID_ATTENTION, notification)
     }
 
+    /** Scheduled messages are waiting because the phone stopped Auto-send; only the user can switch it back on. */
+    @SuppressLint("MissingPermission")
+    fun notifyAutoSendStopped(stopped: Boolean) {
+        if (!platform.postNotificationsGranted()) return
+        val manager = NotificationManagerCompat.from(context)
+        if (!stopped) {
+            manager.cancel(ID_AUTO_SEND)
+            return
+        }
+        val intent = platform.settingsIntent(Capability.AUTO_SEND) ?: return
+        val pending = PendingIntent.getActivity(context, ID_AUTO_SEND, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val text = "Messages are waiting. Turn ReplyPilot auto-send off and on again to send them."
+        manager.notify(
+            ID_AUTO_SEND,
+            NotificationCompat.Builder(context, CHANNEL_ATTENTION)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle("Your phone stopped Auto-send")
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build(),
+        )
+    }
+
     private companion object {
         const val CHANNEL_ATTENTION = "attention"
         const val ID_ATTENTION = 1001
+        const val ID_AUTO_SEND = 1002
     }
 }
