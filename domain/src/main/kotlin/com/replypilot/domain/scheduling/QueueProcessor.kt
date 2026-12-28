@@ -233,10 +233,10 @@ class QueueProcessor(
     }
 
     private suspend fun handleFailure(item: ExecutionItem, failure: SendOutcome.Failed, handoff: ManualHandoff?): Result {
-        if (failure.code == FailureCode.DEVICE_LOCKED) {
-            // Not a real attempt: wait for the unlock (the platform also re-runs the queue on unlock).
-            activity.forExecution(item, ActivityType.RETRY_SCHEDULED, ActivityResult.PENDING, "${failure.detail}; waiting for unlock")
-            defer(item, clock.now() + LOCKED_RECHECK_MS, failure.code.label)
+        if (failure.code in WAITING_CODES) {
+            // Not a real attempt: wait for the phone (the platform re-runs the queue on unlock and when Auto-send reconnects).
+            activity.forExecution(item, ActivityType.RETRY_SCHEDULED, ActivityResult.PENDING, "${failure.detail}; waiting")
+            defer(item, clock.now() + DEVICE_RECHECK_MS, failure.code.label)
             return Result.DEFERRED
         }
         if (failure.code == FailureCode.PERMISSION_MISSING) {
@@ -335,10 +335,12 @@ class QueueProcessor(
     companion object {
         const val BATCH_SIZE = 50
         const val MAX_BATCHES = 10
-        const val LOCKED_RECHECK_MS = 5 * MINUTE_MS
+        const val DEVICE_RECHECK_MS = 5 * MINUTE_MS
         const val STALE_EXECUTION_MS = 5 * MINUTE_MS
         const val REMATERIALIZE_EVERY_MS = 12 * 60 * MINUTE_MS
         const val DELIVERY_LOOKBACK_MS = 3 * DAY_MS
+        /** The phone isn't ready and nothing was attempted, so the send waits without using up retries. */
+        val WAITING_CODES = setOf(FailureCode.DEVICE_LOCKED, FailureCode.AUTO_SEND_STOPPED)
         val HANDOFF_CODES = setOf(
             FailureCode.PERMISSION_MISSING, FailureCode.NOT_CONFIGURED, FailureCode.UNSUPPORTED, FailureCode.NO_REPLY_TARGET,
         )

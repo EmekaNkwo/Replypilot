@@ -13,6 +13,7 @@ enum class ExecutionSource(val label: String) {
 enum class FailureCode(val label: String, val permanent: Boolean) {
     PERMISSION_MISSING("Required permission is not granted", false),
     DEVICE_LOCKED("Phone is locked; it will be sent after you unlock it", false),
+    AUTO_SEND_STOPPED("Your phone stopped Auto-send; turn it off and on again in Accessibility settings", false),
     NOT_CONFIGURED("Channel is not configured", true),
     UNSUPPORTED("Channel does not support this action", true),
     INVALID_RECIPIENT("Recipient address is not valid for this channel", true),

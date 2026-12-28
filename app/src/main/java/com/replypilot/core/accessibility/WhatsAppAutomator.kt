@@ -46,6 +46,8 @@ sealed interface AutoSendResult {
     data object Sent : AutoSendResult
     data object Disabled : AutoSendResult
     data object Locked : AutoSendResult
+    /** Switched on in settings, but Android isn't running the service (the phone killed it and won't reconnect it). */
+    data object ServiceStopped : AutoSendResult
     data object NotOnWhatsApp : AutoSendResult
     /** The phone's own settings stop ReplyPilot opening WhatsApp while it's in the background (e.g. Xiaomi). */
     data object BlockedByPhone : AutoSendResult
