@@ -2,8 +2,10 @@ package com.replypilot.core.accessibility
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 
 /**
  * Invisible screen that turns the display on and dismisses a swipe-only lock screen so a scheduled auto-send can run.
@@ -13,8 +15,7 @@ import android.util.Log
 class DismissLockActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
+        showOverLockScreen()
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard == null || !keyguard.isKeyguardLocked) {
             finish()
@@ -25,6 +26,17 @@ class DismissLockActivity : Activity() {
             override fun onDismissCancelled() = done("cancelled")
             override fun onDismissError() = done("error")
         })
+    }
+
+    private fun showOverLockScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            // Android 8.0 only has the older window flags.
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
     }
 
     private fun done(outcome: String) {
